@@ -1,5 +1,5 @@
 import { PLAYABLE } from '../../data/characters';
-import { COSMETICS } from '../../data/cosmetics';
+import { COSMETICS, RARITY_LABEL } from '../../data/cosmetics';
 import { menuMusic } from '../../audio/music';
 import { h, fmt } from '../dom';
 import type { Controller } from '../Controller';
@@ -54,6 +54,7 @@ export function homeScreen(c: Controller): Screen {
   // swipe on the stage (beside the hero) to change hero; dragging the hero itself rotates it (Controller)
   let swipeX = -1, swipeY = 0;
   el.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('button, .pill, .dock, .side') || c.renderer.showcaseHit(e.clientX, e.clientY)) return; /* on the hero = rotate it */ swipeX = e.clientX; swipeY = e.clientY; });
+  el.addEventListener('pointercancel', () => { swipeX = -1; });
   el.addEventListener('pointerup', (e) => {
     if (swipeX < 0) return;
     const dx = e.clientX - swipeX, dy = e.clientY - swipeY; swipeX = -1;
@@ -125,6 +126,7 @@ export function homeScreen(c: Controller): Screen {
         h('button.car-arrow', { onclick: () => cycle(-1), 'aria-label': 'Héros précédent' }, '‹'),
         h('div.hero-name.stroke', hero.name),
         h('button.car-arrow', { onclick: () => cycle(1), 'aria-label': 'Héros suivant' }, '›')),
+      h('div.hero-tag', { class: 'rarity-' + (hero.rarity ?? 'COMMON') }, h('i'), RARITY_LABEL[hero.rarity ?? 'COMMON'], h('span', '·'), hero.title),
       h('div.row', { style: 'justify-content:center;gap:.4em' },
         h('span.pill', { style: 'height:1.8em;font-size:.85em' }, `⭐ MAÎTRISE ${mastery.level}`),
         h('span.pill', { style: 'height:1.8em;font-size:.85em' }, `🏆 ${d.heroes[hero.id].trophies}`),
@@ -141,7 +143,7 @@ export function homeScreen(c: Controller): Screen {
     const dances = COSMETICS.filter((x) => x.visual.dance && c.app.inventory.owns(x.id));
     let di = 0;
     const danceBtn = h('button.dance-btn', { onclick: () => { audio.play('click'); const d0 = dances[di++ % Math.max(1, dances.length)]; c.renderer.showcaseDance(d0?.visual.dance ?? 'groove'); danceBtn.textContent = `${d0?.visual.glyph ?? '🕺'} ${d0?.name.toUpperCase() ?? 'DANSER'}`; } }, '🕺 DANSER');
-    el.append(top, evBanner, left, right, heroInfo, bottomLeft, danceBtn, h('div.play-zone', modeBtn, play));
+    el.append(h('div.stage-shade'), top, evBanner, left, right, heroInfo, bottomLeft, danceBtn, h('div.play-zone', modeBtn, play));
 
     c.renderer.setShowcase(c.heroId, c.skinId, 0);
     c.renderer.setLobbyTheme(c.app.seasons.current.lobby);
@@ -150,7 +152,7 @@ export function homeScreen(c: Controller): Screen {
 
   return {
     el, showcase: true,
-    onShow() { render(); c.renderer.showcaseActive = true; audio.playMusic(menuMusic()); c.app.shop.checkRefresh(); setTimeout(() => { c.app.seasons.check(); const end = c.app.seasons.takePendingEnd(); if (end) showSeasonEnd(c, end); else showNews(c); }, 600); },
+    onShow() { render(); el.classList.add('enter'); setTimeout(() => el.classList.remove('enter'), 900); c.renderer.showcaseActive = true; audio.playMusic(menuMusic()); c.app.shop.checkRefresh(); setTimeout(() => { c.app.seasons.check(); const end = c.app.seasons.takePendingEnd(); if (end) showSeasonEnd(c, end); else showNews(c); }, 600); },
     onHide() { for (const o of offs) o(); offs = []; },
     refresh: render,
   };
