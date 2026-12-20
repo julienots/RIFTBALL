@@ -9,9 +9,11 @@ interface Step { title: string; text: string; setup?: (m: Match) => void; done: 
 /** Short interactive tutorial: move, attack, Rift, capture, portal, ability, ultimate, mutation. */
 export function startTutorial(c: Controller) {
   const dummyName = 'Mannequin';
-  let step = 0, t0 = 0, startX = 0;
+  let step = 0, t0 = 0, startX = 0, startY = 0;
   const steps: Step[] = [
-    { title: '1/8 · DÉPLACEMENT', text: 'Glissez le pouce à GAUCHE de l\'écran pour vous déplacer (clavier : ZQSD / WASD).', arrow: 'left', setup: (m) => { startX = m.human!.x; }, done: (m) => Math.hypot(m.human!.x - startX, 0) > 220 || m.human!.y < 450 || m.human!.y > 850 },
+    { title: '1/8 · DÉPLACEMENT', text: 'Glissez le pouce à GAUCHE de l\'écran pour vous déplacer (clavier : ZQSD / WASD).', arrow: 'left', setup: (m) => {
+      startX = m.human!.x; startY = m.human!.y;
+    }, done: (m) => Math.hypot(m.human!.x - startX, m.human!.y - startY) > 220 },
     { title: '2/8 · ATTAQUE', text: 'Touchez ATTAQUE pour tirer automatiquement sur le mannequin. Glissez le bouton pour viser à la main.', arrow: 'attack', setup: (m) => { const d = m.heroes.find((x) => x.name === dummyName)!; d.x = m.human!.x + 380; d.y = m.human!.y; d.alive = true; d.hp = d.maxHp = 3000; }, done: (m) => { const d = m.heroes.find((x) => x.name === dummyName)!; return d.hp < d.maxHp * 0.5 || !d.alive; } },
     { title: '3/8 · LE RIFT', text: 'Voici le RIFT : une créature d\'énergie. Il fuit quand on s\'approche… rapprochez-vous !', setup: (m) => { const r = m.mainRift()!; r.x = m.human!.x + 450; r.y = m.human!.y; r.state = 'ROAM'; }, done: (m) => { const r = m.mainRift()!; return Math.hypot(r.x - m.human!.x, r.y - m.human!.y) < 260; } },
     { title: '4/8 · CAPTURE', text: 'Touchez le Rift pour le capturer. Vous serez plus lent en le portant.', done: (m) => m.human!.carrying },
