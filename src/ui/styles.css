@@ -542,7 +542,7 @@ input { font: inherit; }
 .home .dock { padding: 0.35em 0.5em 0.3em; border-radius: 1.2em; background: linear-gradient(180deg, rgba(20,8,60,0.35), rgba(20,8,60,0.7)); border: 0.12em solid rgba(255,255,255,0.12); box-shadow: inset 0 0.12em 0 rgba(255,255,255,0.12), 0 0.4em 1em rgba(0,0,0,0.3); }
 .home .side { padding: 0.35em 0.3em; border-radius: 1.2em; background: linear-gradient(90deg, rgba(20,8,60,0.5), rgba(20,8,60,0.2)); border: 0.1em solid rgba(255,255,255,0.08); }
 .home .side.right { background: linear-gradient(270deg, rgba(20,8,60,0.5), rgba(20,8,60,0.2)); }
-.home .hero-name { background: linear-gradient(180deg, #fff 35%, #ffe680); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-stroke: 0; filter: drop-shadow(0 0.08em 0 var(--ink)) drop-shadow(0.04em 0 0 var(--ink)) drop-shadow(-0.04em 0 0 var(--ink)) drop-shadow(0 -0.04em 0 var(--ink)); }
+.home .hero-name { text-shadow: none; background: linear-gradient(180deg, #fff 35%, #ffe680); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-stroke: 0; filter: drop-shadow(0 0.08em 0 var(--ink)) drop-shadow(0.04em 0 0 var(--ink)) drop-shadow(-0.04em 0 0 var(--ink)) drop-shadow(0 -0.04em 0 var(--ink)); }
 .home .play-zone .mode-btn { background: linear-gradient(160deg, #6a55e8, #33238a); }
 /* v1.1.0 hero cards: no overlapping labels, nicer lock */
 .hero-card { display: flex; flex-direction: column; align-items: center; padding-bottom: 1.25em !important; }
@@ -665,3 +665,31 @@ input { font: inherit; }
 @keyframes hudRight { from { transform: translateX(-160%); opacity: 0; } }
 @keyframes hudLeft { from { transform: translateX(160%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .home.enter .top, .home.enter .side, .home.enter .dock, .home.enter .play-zone, .home.enter .hero-info, .home .play-zone::before { animation: none !important; } }
+
+/* Keep all three groups of lobby controls in their own lanes on landscape phones. */
+.home .play-zone, .home .dock { font-size: min(1em, 1.33vw); }
+.home .play-zone { max-width: 35vw; }
+.home .play-btn { padding-inline: 1em !important; }
+.home .hero-info { font-size: min(.93em, 1.39vw); bottom: max(.75em, env(safe-area-inset-bottom)); }
+.home .hero-name, .home .icon-btn, .home .hero-tag, .home .mode-btn .mt { font-weight: 400; }
+.home .dance-btn { left: 62%; bottom: 26%; padding: .6em 1em; }
+.home .side { font-size: min(1em, 3vh); }
+.home .event-banner { width: 65%; justify-content: center; }
+.atoll-ticket {
+  position: absolute; top: 42%; left: 16%; width: min(13em, 21vw);
+  display: grid; gap: .16em; justify-items: start; text-align: left;
+  background: linear-gradient(110deg, #173765 10%, #007c93 71%, #18baaf);
+  border: .16em solid var(--ink); border-radius: .95em;
+  padding: .65em .8em; transform: rotate(-3deg);
+  box-shadow: inset 0 .15em #affffba8, inset 0 -.28em #0d4767, 0 .26em var(--ink);
+  transition: transform .18s;
+}
+.atoll-ticket .title { color: #ffe083; font-size: 1.3em; text-shadow: 0 .1em #17305c; }
+.atoll-ticket span + span { font-size: .82em; }
+.atoll-ticket:active { transform: scale(.94); }
+@media (max-aspect-ratio: 16/10) {
+  .home .play-zone { flex-direction: column; font-size: min(1em, 1.65vw); }
+  .home .dock { max-width: 34vw; flex-wrap: wrap; }
+  .home .side { bottom: 9.5em; }
+  .home .dance-btn { bottom: 34%; left: 65%; }
+}

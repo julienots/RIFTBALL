@@ -121,6 +121,13 @@ export function homeScreen(c: Controller): Screen {
       c.heroId = next.id;
       render();
     };
+    const atoll = h('button.atoll-ticket', {
+      onclick: () => {
+        if (c.session) return;
+        audio.play('go');
+        c.trainAtoll();
+      },
+    }, h('span.title', 'ATOLL SOLAIRE'), h('span', '3v3 · Entraînement  ▶'));
     const heroInfo = h('div.hero-info',
       h('div.row.hero-carousel', { style: 'justify-content:center;gap:.5em' },
         h('button.car-arrow', { onclick: () => cycle(-1), 'aria-label': 'Héros précédent' }, '‹'),
@@ -143,7 +150,7 @@ export function homeScreen(c: Controller): Screen {
     const dances = COSMETICS.filter((x) => x.visual.dance && c.app.inventory.owns(x.id));
     let di = 0;
     const danceBtn = h('button.dance-btn', { onclick: () => { audio.play('click'); const d0 = dances[di++ % Math.max(1, dances.length)]; c.renderer.showcaseDance(d0?.visual.dance ?? 'groove'); danceBtn.textContent = `${d0?.visual.glyph ?? '🕺'} ${d0?.name.toUpperCase() ?? 'DANSER'}`; } }, '🕺 DANSER');
-    el.append(h('div.stage-shade'), top, evBanner, left, right, heroInfo, bottomLeft, danceBtn, h('div.play-zone', modeBtn, play));
+    el.append(h('div.stage-shade'), top, evBanner, left, right, atoll, heroInfo, bottomLeft, danceBtn, h('div.play-zone', modeBtn, play));
 
     c.renderer.setShowcase(c.heroId, c.skinId, 0);
     c.renderer.setLobbyTheme(c.app.seasons.current.lobby);
@@ -152,7 +159,7 @@ export function homeScreen(c: Controller): Screen {
 
   return {
     el, showcase: true,
-    onShow() { render(); el.classList.add('enter'); setTimeout(() => el.classList.remove('enter'), 900); c.renderer.showcaseActive = true; audio.playMusic(menuMusic()); c.app.shop.checkRefresh(); setTimeout(() => { c.app.seasons.check(); const end = c.app.seasons.takePendingEnd(); if (end) showSeasonEnd(c, end); else showNews(c); }, 600); },
+    onShow() { render(); el.classList.add('enter'); setTimeout(() => el.classList.remove('enter'), 900); c.renderer.showcaseActive = true; audio.playMusic(menuMusic()); c.app.shop.checkRefresh(); setTimeout(() => { if (!el.isConnected || c.session || c.ui.current?.el !== el) return; c.app.seasons.check(); const end = c.app.seasons.takePendingEnd(); if (end) showSeasonEnd(c, end); else showNews(c); }, 600); },
     onHide() { for (const o of offs) o(); offs = []; },
     refresh: render,
   };

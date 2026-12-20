@@ -3,14 +3,20 @@
 Jeu mobile compétitif **3v3 en 2.5D** (rendu 3D, gameplay sur plan 2D), parties de 3 minutes.
 Capturez **le Rift** — une créature d'énergie vivante qui fuit, s'approche, mute — et amenez-la dans le portail adverse.
 
+## Version 1.6.0 · Atoll solaire
+
+Le bouton **Atoll solaire** démarre un entraînement local en 3 contre 3 sans trophées, même avant le tutoriel. Dans les couloirs dorés, les héros gagnent 35 % de vitesse. Les quatre paires de tremplins orange relient les flancs au bassin central. L’arène entre également dans la rotation des matchs. Le serveur doit exécuter cette version pour la proposer en ligne.
+
+Le fichier autonome se construit avec `npm run build:offline`. Ouvrez ensuite `dist/Riftball.html` dans un navigateur compatible WebGL 2. Il contient les 25 modèles animés et les polices. Copiez ce fichier avant de relancer le build web qui remplace le dossier `dist`.
+
 ## Lancer
 
 ```bash
 npm install
 npm run dev          # http://localhost:5173  (?skipintro pour sauter l'intro)
-npm test             # 47 tests unitaires (gameplay, Rift, bots, progression, boutique, IAP, pass, sauvegarde, longs runs)
-npm run test:long    # 180 matchs complets (tous modes × toutes arènes) : fuites, invariants, doublons
-npm run test:e2e     # Playwright : démarrage → tutoriel → match → résultats
+npm test             # tests unitaires (gameplay, Rift, bots, progression, boutique, IAP, pass, sauvegarde, longs runs)
+npm run test:long    # 480 matchs complets (tous modes × toutes arènes) : fuites, invariants, doublons
+npm run test:e2e     # Playwright, parcours complet et commandes tactiles dans l’Atoll
 npm run android:debug     # releases/riftball-<ver>-debug.apk
 npm run android:release   # APK + AAB signés (scripts/create-keystore.sh d'abord)
 ```
@@ -22,17 +28,18 @@ Clavier : ZQSD/WASD, clic gauche = attaque, clic droit/E = capacité, Espace/R =
 
 | Choix | Raison |
 |---|---|
-| TypeScript + **Three.js** (WebGL2), rendu PBR stylisé + pipeline HDR maison (bloom, profondeur de champ, étalonnage, MSAA) | 2.5D stylisé, léger (APK ≈ 4,7 Mo), 60 FPS visés en milieu de gamme |
+| TypeScript + **Three.js** (WebGL2), rendu PBR stylisé + pipeline HDR maison (bloom, profondeur de champ, étalonnage, MSAA) | 2.5D stylisé, 60 FPS visés en milieu de gamme |
 | Simulation **déterministe sans DOM** (`src/game/Match.ts`, pas fixe 60 Hz, RNG seedé) | testable en headless, réutilisable telle quelle sur un serveur autoritaire |
 | **Capacitor 7** → Android natif (WebView), plugin Java **Google Play Billing 7** maison | pas d'Unity disponible ; build Android 100 % en ligne de commande |
 | Audio **100 % procédural** (WebAudio) | musiques/sons originaux, aucun asset sous licence |
 
-Unity n'étant pas présent dans le projet (dépôt vide), IL2CPP/URP ne s'appliquent pas ; l'APK ne contient aucune lib native et tourne nativement sur ARM64.
+## Rendu 1.6
 
-## Rendu (v1.5)
+Les 25 personnages de `public/models/heroes` utilisent le squelette animé dans `HeroGLB.ts`. Un éclairage coloré souligne leur silhouette, les attaques et les impacts. Le jeu utilise une géométrie procédurale de secours si un modèle manque.
 
-`src/game/render/PostFX.ts` : cible HDR demi-flottant MSAA → pyramide de flou (profondeur de champ du lobby, tilt-shift en match) → bloom à seuil → rayons de lumière → composition (mappage tonal neutre, virage ombres/lumières, vignette, grain). `Environment.ts` : un ciel HDR procédural par arène/lobby, préfiltré (PMREM) pour les reflets et l'ambiance. `Models.ts` : occlusion ambiante précalculée par sommet, peau translucide, tissage des tissus, ombres animées, visages sculptés (yeux, cils, joues en dégradé posés sur le crâne).
-Qualités : BASSE (rendu direct), MOYENNE (HDR + bloom, MSAA×2), HAUTE (+ profondeur de champ, rayons, MSAA×4), ULTRA (résolution native, ombres 4096). La qualité automatique redescend d'un cran si le téléphone ne tient pas 40 FPS.
+`Atoll.ts` dessine le lagon et sa rose des vents, anime les reflets sous la surface et les flèches des accélérateurs. `Environment.ts` adapte le ciel aux arènes. `PostFX.ts` ajuste l’exposition et le halo lumineux.
+
+Dans **Options → Qualité**, BASSE utilise le rendu direct. MOYENNE active le HDR et le halo. HAUTE ajoute la profondeur de champ et les rayons lumineux. ULTRA augmente la résolution et la précision des ombres. L’anticrénelage MSAA dépend du GPU. Le réglage automatique réduit la qualité si le téléphone reste sous 40 images par seconde en match.
 
 ## Architecture (`src/`)
 
@@ -43,11 +50,11 @@ Qualités : BASSE (rendu direct), MOYENNE (HDR + bloom, MSAA×2), HAUTE (+ profo
 
 ## Contenu
 
-- **11 héros** (10 + EMBER, héroïne de la Saison 1) avec PV, vitesse, attaque, portée, cadence, capacité, ultime, passif — tous déblocables gratuitement (Route des trophées ou coins).
+- **25 héros** avec PV, vitesse, attaque, portée, cadence, capacité, ultime, passif — tous déblocables gratuitement (Route des trophées ou coins).
 - **Rift** : états IDLE, ROAM, FLEE, CHASE, ATTRACTED, CARRIED, DROPPED, FRENZY, MUTATING, CLONING, PORTAL ; **7 mutations** (FURY, CLONE, ELECTRIC, GRAVITY, PORTAL, PHASE, CHAOS).
-- **6 modes** : RIFTBALL, RIFT RUSH, RIFT CHAOS, RIFT DUEL, RIFT BOSS, SURVIVAL (+ entraînement 4 niveaux, tutoriel en 8 étapes).
-- **5 arènes** : Rift Valley, Volcanic Core (lave cyclique), Frozen Lab (glace), Void Station (téléporteurs), Jungle Ruins (buissons).
-- **150 objets de collection** : skins, emotes, sprays, effets, bannières, titres, icônes.
+- **8 modes** dont Riftball, Rift Rush, Rift Chaos, Rift Duel, Rift Boss, Survival, Roi du Rift et Fifix. Le jeu propose aussi quatre niveaux d’entraînement et un tutoriel en huit étapes.
+- **10 arènes** dont Atoll solaire, Rift Valley, Volcanic Core, Frozen Lab, Void Station, Jungle Ruins, Crystal Canyon, Sky Temple, Neon Docks et Fiesta Plaza.
+- **Objets de collection** dont skins, emotes, sprays, effets, bannières, titres, icônes.
 
 ## Économie & monétisation (anti pay-to-win)
 
@@ -95,8 +102,8 @@ Hors ligne, le matchmaking est rempli de bots. Classements, amis, crews et chat 
 
 ## Android
 
-- Package `com.superessence.riftball`, version 1.0.0 (code 1), paysage, plein écran immersif, icône et splash noir (enchaîné avec l'intro animée SuperEssence).
-- `releases/` contient les APK debug/release et l'AAB du dernier build. ⚠️ Ces builds release ont été signés avec une clé temporaire générée dans l'environnement de build : pour publier sur Google Play, générez **votre propre clé** (`scripts/create-keystore.sh`) et conservez-la précieusement.
+- Package `com.superessence.riftball`, version 1.6.0 (code 17), paysage, plein écran immersif, icône et splash noir (enchaîné avec l'intro animée SuperEssence).
+- `releases/` contient les anciennes versions Android 1.4 et 1.5. Le build 1.6 doit être généré séparément. ⚠️ Ces builds release ont été signés avec une clé temporaire générée dans l'environnement de build : pour publier sur Google Play, générez **votre propre clé** (`scripts/create-keystore.sh`) et conservez-la précieusement.
 
 ## iPhone (version web installable)
 

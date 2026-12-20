@@ -49,7 +49,13 @@ export class GameSession {
   private acc = 0;
   /** brief slow-motion after your eliminations (offline only: the simulation is local) */
   private hitStop = 0;
-  paused = false;
+  private isPaused = false;
+  get paused() { return this.isPaused; }
+  set paused(value: boolean) {
+    this.isPaused = value;
+    if (value) this.input.reset();
+    this.input.enabled = !value && this.match.phase !== 'ended';
+  }
   private endTimer = -1;
   private ended = false;
   private mutationsSeen = 0;
@@ -61,7 +67,7 @@ export class GameSession {
   private fpsFrames = 0; private fpsT = 0; private slowSec = 0; private warmup = 4;
   private rateT = 0;
 
-  constructor(private app: App, private r: WorldRenderer, private ui: UIManager, readonly cfg: SessionConfig, portrait: string) {
+  constructor(private app: App, private r: WorldRenderer, private ui: UIManager, readonly cfg: SessionConfig, portraitOf: (heroId: string, skinId?: string) => string) {
     const d = app.data;
     this.match = cfg.online ? GameSession.mirrorMatch(cfg) : cfg.build ? cfg.build() : createMatch({
       mode: cfg.mode, arenaId: cfg.arenaId, seed: cfg.seed,
@@ -78,11 +84,10 @@ export class GameSession {
       h.trail = trails[(h.id * 7 + 3) % trails.length]; h.pet = pets[(h.id * 5 + 1) % pets.length];
     }
     r.setMatch(this.match, me?.team ?? 0, this.match.humanId);
-    this.hud = new HUD(this.match, r, portrait, d.equipped.emotes);
-    this.hud.portraitOf = (heroId) => r.portrait(heroId, `${heroId}_default`, 192);
+    this.hud = new HUD(this.match, r, portraitOf(cfg.heroId, cfg.skinId), d.equipped.emotes);
+    this.hud.portraitOf = portraitOf;
     ui.root.appendChild(this.hud.el);
-    const pcache = new Map<string, string>();
-    if (cfg.mode !== 'TUTORIAL') this.hud.showVsIntro((id, skin) => { const k = id + '|' + skin; let p = pcache.get(k); if (!p) { p = r.portrait(id, skin, 160); pcache.set(k, p); } return p; });
+    if (cfg.mode !== 'TUTORIAL') this.hud.showVsIntro(portraitOf);
     this.input = new Input(this.hud.ctrl, this.hud.joyBase, this.hud.joyKnob, this.hud.btn);
     this.input.screenToWorldDir = (sx, sy) => {
       const me = this.match.human;
@@ -231,7 +236,7 @@ export class GameSession {
     if (this.paused) return;
     this.paused = true;
     audio.play('click');
-    const ranked = this.match.mode.ranked && this.cfg.vsBots !== undefined;
+    const ranked = this.match.mode.ranked && !this.cfg.training;
     const m = this.ui.modal('PAUSE', h('div.col', { style: 'align-items:center;gap:.8em;min-width:16em' },
       h('button.btn.green.big', { onclick: () => { m.close(); } }, 'REPRENDRE'),
       h('button.btn.red', { onclick: async () => {
@@ -279,10 +284,10 @@ export class GameSession {
     if (this.rateT >= 1) { this.simRate = this.stepsThisSecond / this.rateT; this.stepsThisSecond = 0; this.rateT = 0; }
     this.adaptQuality(dt);
     this.updateAim();
-    this.r.update(this.paused ? 0 : dt);
+    if (!this.paused || this.cfg.online) this.r.update(dt);
     this.hud.update(dt);
     this.r.render();
-    this.onFrame?.(dt);
+    if (!this.paused) this.onFrame?.(dt);
     if (m.phase === 'ended' && !this.ended) {
       if (this.endTimer < 0) {
         this.endTimer = 2.4;

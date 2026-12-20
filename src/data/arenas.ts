@@ -142,6 +142,32 @@ export const ARENAS: ArenaData[] = [
     ],
     special: 'fiesta', music: 'battle_fiesta',
   },
+  {
+    id: 'sun_atoll', name: 'ATOLL SOLAIRE', isNew: true, scale: 2.25,
+    description: 'Remonte les rapides dorés ou saute des îlots extérieurs vers le bassin central.',
+    theme: { floorA: '#20988f', floorB: '#1b8986', wallTop: '#ffcb78', wallSide: '#ab5142', border: '#08658c', fog: '#69e5fc', light: '#fff2d6', ambient: 0.78, accent: '#ffe890', bush: '#10a76c' },
+    walls: [...guards, [200, 150, 150, 64], [200, 1086, 150, 64],
+      [426, 320, 72, 152], [426, 828, 72, 152], [620, 150, 138, 64], [620, 1086, 138, 64],
+      [655, 470, 120, 65], [655, 765, 120, 65], [880, 300, 68, 148], [880, 852, 68, 148],
+      [964, 540, 62, 70], [964, 690, 62, 70]],
+    centerWalls: [[1125, 144, 150, 60], [1125, 1096, 150, 60]],
+    bushes: [[160, 260, 135, 80], [160, 960, 135, 80], [516, 380, 106, 92], [516, 828, 106, 92],
+      [774, 50, 150, 85], [774, 1165, 150, 85], [826, 545, 92, 82], [826, 673, 92, 82]],
+    crates: [[340, 475, 52, 52], [340, 773, 52, 52], [746, 324, 58, 58], [746, 918, 58, 58], [1050, 232, 54, 54], [1050, 1014, 54, 54]],
+    shrines: [[602, 267], [602, 1033], [900, 650]],
+    hazards: [
+      { kind: 'boost', rect: [370, 604, 396, 92], mirror: true },
+      { kind: 'jump', rect: [395, 96, 98, 98], pair: 51 },
+      { kind: 'jump', rect: [1040, 350, 98, 98], pair: 51 },
+      { kind: 'jump', rect: [395, 1106, 98, 98], pair: 52 },
+      { kind: 'jump', rect: [1040, 852, 98, 98], pair: 52 },
+      { kind: 'jump', rect: [1907, 96, 98, 98], pair: 53 },
+      { kind: 'jump', rect: [1262, 350, 98, 98], pair: 53 },
+      { kind: 'jump', rect: [1907, 1106, 98, 98], pair: 54 },
+      { kind: 'jump', rect: [1262, 852, 98, 98], pair: 54 },
+    ],
+    special: 'atoll', music: 'battle_jungle',
+  },
 ];
 
 export const getArena = (id: string) => ARENAS.find((a) => a.id === id) ?? ARENAS[0];

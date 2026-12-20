@@ -1,10 +1,11 @@
 {
   "name": "riftball",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "RIFTBALL - competitive 3v3 mobile game by SuperEssence",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:offline": "tsc && node scripts/standalone.mjs",
     "typecheck": "tsc",
     "test": "vitest run",
     "test:long": "RIFT_LONG=1 vitest run tests/unit/longrun.test.ts",

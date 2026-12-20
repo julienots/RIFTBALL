@@ -113,7 +113,7 @@ export interface ArenaData {
   shrines?: [number, number][];
   /** World scale applied to the authored 2400x1300 layout (bigger maps). */
   scale?: number;
-  special: 'fiesta' | 'none' | 'lava_cycle' | 'ice' | 'void_portals' | 'jungle' | 'canyon' | 'sky' | 'docks';
+  special: 'atoll' | 'fiesta' | 'none' | 'lava_cycle' | 'ice' | 'void_portals' | 'jungle' | 'canyon' | 'sky' | 'docks';
   music: 'battle_fiesta' | 'battle' | 'battle_hot' | 'battle_cold' | 'battle_void' | 'battle_jungle';
   isNew?: boolean;
 }

@@ -94,7 +94,7 @@ void main(){
     acc += texture2D(tMap, vUv + dir * k * 0.85).rgb * w; tot += w; w *= 0.9;
   }
   vec2 d = (vUv - uCenter) * vec2(uAspect, 1.0);
-  gl_FragColor = vec4(acc / tot * smoothstep(1.25, 0.0, length(d)), 1.0);
+  gl_FragColor = vec4(acc / tot * (1.0 - smoothstep(0.0, 1.25, length(d))), 1.0);
 }`;
 
 const FINAL_FS = `precision highp float;
@@ -109,7 +109,7 @@ vec3 neutral(vec3 c){
   const float startCompression = 0.8 - 0.04, desaturation = 0.15;
   float x = min(c.r, min(c.g, c.b));
   float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-  c -= offset;
+  c -= 0.65 * offset;
   float peak = max(c.r, max(c.g, c.b));
   if (peak < startCompression) return c;
   float d = 1.0 - startCompression;
@@ -151,9 +151,11 @@ void main(){
   // ---- grade: split toning, contrast around mid-grey, saturation
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col *= mix(vec3(1.0) + (uShadowTint - 0.5) * 0.5, vec3(1.0) + (uLightTint - 0.5) * 0.3, smoothstep(0.0, 0.7, l));
-  col = (col - 0.5) * uContrast + 0.5;
+  // Apply contrast around photographic middle grey, with a soft toe to protect dark fabrics.
+  col *= mix(1.0, uContrast, smoothstep(0.03, 0.45, l));
+  col += vec3(0.003, 0.005, 0.014) * (1.0 - smoothstep(0.0, 0.22, l));
   l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(l), col, uSaturation);
+  col = mix(vec3(l), col, mix(1.0, uSaturation, smoothstep(0.015, 0.12, l)));
   // ---- vignette
   col *= 1.0 - uVignette * smoothstep(0.12, 0.62, edge);
   col = mix(col, uFlash, uFlashK);
@@ -181,6 +183,7 @@ export class PostFX {
   private w = 0; private h = 0; private samples = 0;
   private type: THREE.TextureDataType;
   private time = 0;
+  private supportedSamples: number[];
   /** 1 = bloom + grade, 2 = + depth of field, fringe, light shafts */
   level: 1 | 2 = 2;
 
@@ -188,6 +191,9 @@ export class PostFX {
     const ext = renderer.extensions;
     // HDR needs a renderable half-float buffer; otherwise an 8-bit pipeline still gives glow + grade
     this.type = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    const format = this.type === THREE.HalfFloatType ? gl.RGBA16F : gl.RGBA8;
+    this.supportedSamples = Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? []);
     const mk = (fs: string, uniforms: Record<string, THREE.IUniform>, add = false) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NoBlending, toneMapped: false });
     this.mDown = mk(DOWN_FS, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 0 } });
     this.mBox = mk(BOX_FS, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } });
@@ -207,6 +213,7 @@ export class PostFX {
   /** (Re)allocates the targets for a drawing-buffer size and MSAA sample count. */
   setSize(w: number, h: number, samples: number) {
     w = Math.max(8, Math.floor(w)); h = Math.max(8, Math.floor(h));
+    samples = Math.max(0, ...this.supportedSamples.filter(n => n <= samples));
     if (w === this.w && h === this.h && samples === this.samples) return;
     this.dispose();
     this.w = w; this.h = h; this.samples = samples;
@@ -244,13 +251,14 @@ export class PostFX {
     r.autoClear = false;
     // blur pyramid (also feeds the bright pass)
     this.pass(this.mBox, this.scene, this.half);
-    this.pass(this.mBox, this.half, this.quarter);
+    if (this.level === 2) this.pass(this.mBox, this.half, this.quarter);
     // bloom: bright pass -> down -> up
     this.mDown.uniforms.uThreshold.value = g.threshold;
-    this.pass(this.mDown, this.quarter, this.bloom[0]);
+    this.pass(this.mDown, this.level === 2 ? this.quarter : this.half, this.bloom[0]);
     this.mDown.uniforms.uThreshold.value = 0;
-    for (let i = 1; i < LEVELS; i++) this.pass(this.mDown, this.bloom[i - 1], this.bloom[i]);
-    for (let i = LEVELS - 1; i > 0; i--) { this.mUp.uniforms.uGain.value = 1.0; this.pass(this.mUp, this.bloom[i], this.bloom[i - 1]); }
+    const levels = this.level === 1 ? 3 : LEVELS;
+    for (let i = 1; i < levels; i++) this.pass(this.mDown, this.bloom[i - 1], this.bloom[i]);
+    for (let i = levels - 1; i > 0; i--) { this.mUp.uniforms.uGain.value = 1.0; this.pass(this.mUp, this.bloom[i], this.bloom[i - 1]); }
     const u = this.mFinal.uniforms;
     const full = this.level === 2;
     const rays = full && g.rays > 0;

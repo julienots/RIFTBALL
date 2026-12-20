@@ -1,3 +1,4 @@
+import type { HeroAnimUniforms } from './Models';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -26,23 +27,37 @@ export function preloadHeroModels(onProgress?: (p: number) => void): Promise<voi
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     let ids: string[] = [];
+    let embedded: Record<string, string> | undefined;
+    const assets = document.getElementById('hero-assets');
     try {
-      const r = await fetch(`${BASE}models/heroes/manifest.json`, { cache: 'no-cache' });
-      if (r.ok) ids = ((await r.json()) as { heroes?: string[] }).heroes ?? [];
-    } catch { /* no models shipped */ }
+      if (assets?.textContent) {
+        embedded = JSON.parse(assets.textContent) as Record<string, string>;
+        ids = Object.keys(embedded);
+        assets.remove();
+      } else {
+        const r = await fetch(`${BASE}models/heroes/manifest.json`, { cache: 'no-cache' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const manifest = await r.json();
+        if (Array.isArray(manifest.heroes)) ids = manifest.heroes;
+      }
+    } catch (e) {
+      console.warn('Using procedural heroes', e);
+    }
     if (!ids.length) { onProgress?.(1); return; }
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     let done = 0;
-    await Promise.all(ids.map(async (id) => {
+    const load = async (id: string) => {
       try {
-        const gltf = await loader.loadAsync(`${BASE}models/heroes/${id}.glb`);
+        const gltf = await loader.loadAsync(embedded?.[id] ?? `${BASE}models/heroes/${id}.glb`);
         templates.set(id, prepareTemplate(gltf.scene, gltf.animations));
       } catch (e) {
         console.warn('[HeroGLB] could not load', id, e);
       }
       onProgress?.(++done / ids.length);
-    }));
+    };
+    // Bound the number of simultaneous decoders and temporary image buffers on mobile.
+    for (let i = 0; i < ids.length; i += 5) await Promise.all(ids.slice(i, i + 5).map(load));
   })();
   return loadPromise;
 }
@@ -122,6 +137,8 @@ export interface HeroAnimState {
   cast: number;       // 0..1 ability pulse
   hit: number;        // 0..1 hit reaction
   dance: number;      // 0..1 dance blend
+  air: number;
+  brake: number;
   style: number;      // 0 groove, 1 robot, 2 floss, 3 disco
 }
 
@@ -158,8 +175,9 @@ export class GLBHero {
   private outlines: THREE.Mesh[] = [];
   private outlineMats: THREE.ShaderMaterial[] = [];
   private opacity = 1;
+  private skeletons = new Set<THREE.Skeleton>();
 
-  constructor(heroId: string, opts: { outline?: number; outlineColor?: string; tint?: string | null } = {}) {
+  constructor(heroId: string, opts: { signals?: HeroAnimUniforms; outline?: number; outlineColor?: string; tint?: string | null } = {}) {
     const t = templates.get(heroId);
     if (!t) throw new Error('no GLB for ' + heroId);
     this.root = SkeletonUtils.clone(t.scene) as THREE.Group;
@@ -169,22 +187,50 @@ export class GLBHero {
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
+      m.userData.sharedGeo = true;
       const src = Array.isArray(m.material) ? m.material : [m.material];
       const mats = src.map((mm) => {
         const c = (mm as THREE.MeshStandardMaterial).clone();
-        c.transparent = true; c.depthWrite = true;
+        c.transparent = true; c.depthWrite = true; c.forceSinglePass = true;
+        const u = opts.signals;
+        if (u) {
+          // Retain texture and PBR highlights. A soft two-band key and a coloured rim
+          // keep silhouettes readable from the match camera on both dark and pale floors.
+          c.onBeforeCompile = shader => {
+            Object.assign(shader.uniforms, { uRim: u.uRim, uTint: u.uTint, uTintK: u.uTintK,
+              uIri: u.uIri, uTime: u.uTime, uCast: u.uCast, uAtk: u.uAtk });
+            shader.fragmentShader = `
+              uniform vec3 uRim, uTint;
+              uniform float uTintK, uIri, uTime, uCast, uAtk;
+            ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+              float lightBand = smoothstep(-0.15, 0.13, dot(normal, vec3(-0.49, 0.72, 0.49)));
+              float edge = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+              vec3 rim = mix(uRim, 0.55 + 0.45 * cos(uTime * 2.4 + normal.y * 4.0 + vec3(0.,2.,4.)), uIri);
+              outgoingLight = outgoingLight * mix(vec3(0.74,0.82,0.99), vec3(1.05,1.02,0.99), lightBand)
+                            + diffuseColor.rgb * vec3(0.12,0.12,0.16);
+              outgoingLight = mix(outgoingLight, uTint, uTintK);
+              outgoingLight += rim * edge * edge * (0.32 + 0.36 * uCast + 0.15 * uAtk);
+              #include <opaque_fragment>
+            `);
+          };
+          c.customProgramCacheKey = () => 'hero-rim';
+        }
         if (tint) c.color.lerp(tint, 0.45);
         this.materials.push(c);
         return c;
       });
       m.material = Array.isArray(m.material) ? mats : mats[0];
-      if ((m as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(m as THREE.SkinnedMesh);
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+        skinned.push(m as THREE.SkinnedMesh);
+        this.skeletons.add((m as THREE.SkinnedMesh).skeleton);
+      }
     });
     // toon outline (inverted hull) sharing the skeleton
     if (opts.outline) {
       for (const sm of skinned) {
         const om = makeSkinnedOutline(opts.outline, opts.outlineColor ?? '#1a1030');
         const ol = new THREE.SkinnedMesh(sm.geometry, om);
+        ol.userData.sharedGeo = true;
         ol.bind(sm.skeleton, sm.bindMatrix);
         ol.frustumCulled = false;
         sm.parent!.add(ol);
@@ -270,7 +316,7 @@ export class GLBHero {
     const proceduralDance = !this.actions.dance;
     const t = s.time;
     const beat = t * 7.5;
-    const mv = proceduralLocomotion ? s.move : 0;
+    const mv = proceduralLocomotion ? s.move * (1 - s.air) : 0;
     const dz = proceduralDance ? s.dance : 0;
     const sw = Math.sin(s.walk);
     const style = s.style;
@@ -283,18 +329,19 @@ export class GLBHero {
     const danceLeg = (side: number) => (style < 0.5 ? side * Math.sin(beat) * 0.2 : style < 1.5 ? side * (Math.sin(t * 4) > 0 ? 0.3 : 0) : style < 2.5 ? Math.sin(t * 10) * 0.1 : side * 0.2);
     const danceKnee = (side: number) => Math.max(0, Math.sin(beat + (side > 0 ? 0 : Math.PI))) * 0.7;
     for (const [leg, shin, side] of [['legL', 'shinL', 1], ['legR', 'shinR', -1]] as const) {
-      this.applyModel(B[leg], mix(-legSwing(side), danceLeg(side), dz), 0, 0);
-      this.applyModel(B[shin], mix(knee(side), danceKnee(side), dz), 0, 0);
+      this.applyModel(B[leg], mix(-legSwing(side), danceLeg(side), dz) - s.air * (0.73 + side * 0.44) - s.brake * 0.42, 0, 0);
+      this.applyModel(B[shin], mix(knee(side), danceKnee(side), dz) + s.air * (1.0 + side * 0.28) + s.brake * 0.76, 0, 0);
     }
     // ---- torso
-    const twist = sw * 0.14 * mv - s.atk * 0.35;
-    const lean = mv * (0.06 + s.run * 0.14) - s.hit * 0.35 + s.atk * 0.12;
+    const twist = sw * 0.22 * mv - s.atk * 0.48 + s.cast * 0.18 + s.air * 0.33;
+    const lean = mv * (0.06 + s.run * 0.14) - s.hit * 0.35 + s.atk * 0.17 + s.brake * 0.27 - s.air * 0.12;
     const dTwist = style < 0.5 ? Math.sin(t * 3.75) * 0.28 : style < 1.5 ? (Math.sin(t * 2) > 0 ? 0.3 : -0.3) : style < 2.5 ? -Math.sin(t * 10) * 0.22 : Math.sin(t * 2) * 0.45;
     const dRoll = Math.sin(beat) * (style < 0.5 ? 0.13 : 0.05);
     const breath = Math.sin(t * 2.4) * 0.025 * (1 - s.move);
     this.applyModel(B.spine, mix(lean * 0.5, 0, dz) + breath, mix(twist * 0.5, dTwist * 0.5, dz), mix(sw * 0.04 * mv, dRoll, dz));
     this.applyModel(B.chest, mix(lean * 0.5, 0, dz), mix(twist * 0.5, dTwist * 0.5, dz), 0);
     const headNod = Math.sin(t * 1.7) * 0.04 - s.atk * 0.1 + s.hit * 0.25 + dz * Math.sin(beat) * 0.15;
+    this.applyModel(B.neck, 0, -twist * 0.45 + 0.08 * Math.sin(t * 1.21) * (1 - mv), -0.07 * s.hit);
     this.applyModel(B.head, -lean * 0.4 + headNod, dz * Math.sin(beat * 0.5) * 0.12, 0);
     // ---- arms (side +1 = left = +X in glTF space)
     for (const [arm, fore, side] of [['armL', 'foreL', 1], ['armR', 'foreR', -1]] as const) {
@@ -302,8 +349,8 @@ export class GLBHero {
       const atk = side < 0 ? s.atk * 1.6 : 0;              // right arm strikes forward
       const castUp = s.cast * 1.1;                            // both arms rise
       const idleSway = (1 - s.move) * Math.sin(t * 1.3 + side) * 0.05;
-      let raise = -lower + castUp + idleSway + s.hit * 0.4; // + = up (towards T-pose and above)
-      let fwd = swing + atk + s.cast * 0.4;                 // + = forward
+      let raise = -lower + castUp + idleSway + s.hit * 0.4 + s.air * 0.83 + s.brake * 0.2; // + = up (towards T-pose and above)
+      let fwd = swing * (1 - s.atk) + atk + s.cast * 0.4 - s.air * 0.44;                 // + = forward
       // dance
       let dRaise: number, dFwd: number;
       if (style < 0.5) { dRaise = 1.2 + Math.sin(beat + (side > 0 ? 0 : Math.PI)) * 0.7; dFwd = 0.3; }
@@ -320,7 +367,7 @@ export class GLBHero {
     }
     // ---- hips bob (walk bounce, dance hop)
     if (B.hips) {
-      const bob = Math.abs(Math.cos(s.walk)) * 0.06 * mv - s.hit * 0.03; // no hop when idle/dancing: feet stay on the ground
+      const bob = Math.cos(s.walk) ** 2 * 0.085 * mv - s.hit * 0.03 - s.brake * 0.09; // no hop when idle/dancing: feet stay on the ground
       B.hips.bone.position.y += bob * this.hipsUnit;
     }
   }
@@ -341,6 +388,7 @@ export class GLBHero {
   dispose() {
     for (const m of this.materials) m.dispose();
     for (const m of this.outlineMats) m.dispose();
+    for (const skeleton of this.skeletons) skeleton.dispose();
     this.mixer?.stopAllAction();
   }
 }
@@ -365,7 +413,9 @@ function makeSkinnedOutline(thickness: number, color: string) {
         mv.xyz += n * thickness * (0.6 + 0.4 * clamp(-mv.z / 12.0, 0.0, 1.0));
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */ `uniform vec3 color; uniform float opacity; void main(){ gl_FragColor = vec4(color, opacity); }`,
+    fragmentShader: /* glsl */ `uniform vec3 color; uniform float opacity; void main(){ gl_FragColor = vec4(color, opacity);
+      #include <colorspace_fragment>
+    }`,
     side: THREE.BackSide,
   });
   return m;

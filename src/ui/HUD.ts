@@ -483,6 +483,11 @@ export class HUD {
     for (const w of m.arena.walls) if (!w.border) c.fillRect(w.x * sx, w.y * sy, w.w * sx, w.h * sy);
     c.fillStyle = 'rgba(80,200,90,0.35)';
     for (const b of m.arena.bushes) c.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
+    for (const hz of m.arena.hazards) {
+      c.fillStyle = hz.kind === 'jump' ? '#ff9046' : hz.kind === 'boost' ? '#ffe07099' :
+        hz.kind === 'teleport' ? '#c895ff' : hz.kind === 'ice' ? '#93e4ff55' : hz.active ? '#ff5828' : '#ff582844';
+      c.fillRect(hz.x * sx, hz.y * sy, hz.w * sx, hz.h * sy);
+    }
     for (const p of m.arena.portals) { c.fillStyle = p.team === 0 ? '#2f9bff' : '#ff3b4e'; c.fillRect(p.x * sx, p.y * sy, p.w * sx, p.h * sy); }
     const team = m.human?.team ?? 0;
     for (const hero of m.heroes) {

@@ -94,7 +94,9 @@ export async function resultsScreen(c: Controller, e: SessionEnd): Promise<Scree
       h('div.col', { style: 'gap:.4em' }, podium, h('div.panel', { style: `padding:.5em .8em;max-height:${podium ? 18 : 32}vh;overflow:auto` }, table))),
     h('div.row', { style: 'gap:1em;margin-top:.3em' },
       h('button.btn.purple', { onclick: () => { audio.play('click'); c.screens.home(); } }, '🏠 ACCUEIL'),
-      h('button.btn.yellow.big', { onclick: () => { audio.play('click'); c.screens.home(); c.screens.matchmaking(); } }, 'REJOUER')));
+      h('button.btn.yellow.big', { onclick: () => { audio.play('click'); c.screens.home();
+        if (e.report.matchId.startsWith('atoll-')) c.trainAtoll();
+        else c.screens.matchmaking(); } }, 'REJOUER')));
   if (r.unlocked.length) setTimeout(() => showRewards(c, r.unlocked, 'ROUTE DES TROPHÉES'), 1500);
   return { el, onShow() { c.renderer.showcaseActive = false; } };
 }

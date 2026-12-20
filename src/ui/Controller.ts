@@ -6,7 +6,6 @@ import { audio } from '../audio/AudioEngine';
 import type { BotProfile, ModeId } from '../data/types';
 import { getMode } from '../data/modes';
 import { botProfileForTrophies } from '../data/bots';
-import { PLAYABLE } from '../data/characters';
 import { createMatch } from '../gamemodes/MatchFactory';
 
 /**
@@ -67,10 +66,14 @@ export class Controller {
       if (e.pointerId !== id) return;
       id = -1;
       this.renderer.showcaseDragEnd();
-      if (moved < 8 && performance.now() - downT < 350) { this.renderer.showcaseTap(); audio.play('click'); }
+      if (e.type === 'pointerup' && moved < 8 && performance.now() - downT < 350) { this.renderer.showcaseTap(); audio.play('click'); }
     };
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', () => {
+      if (id !== -1) this.renderer.showcaseDragEnd();
+      id = -1;
+    });
   }
 
   get data() { return this.app.data; }
@@ -87,10 +90,10 @@ export class Controller {
     return p;
   }
 
-  /** Pre-render all hero portraits during loading (no hitch later). */
-  warmPortraits(onProgress: (k: number) => void) {
-    const list = PLAYABLE;
-    list.forEach((c, i) => { this.portrait(c.id); onProgress((i + 1) / list.length); });
+  trainAtoll() {
+    if (this.session) return;
+    this.startMatch({ mode: 'RIFTBALL', arenaId: 'sun_atoll', matchId: 'atoll-' + Date.now(),
+      seed: Math.floor(Math.random() * 0x7fffffff), training: true });
   }
 
   modeLocked(id: ModeId) { return this.data.level < getMode(id).unlockLevel; }
@@ -116,7 +119,7 @@ export class Controller {
     this.ui.closeModals();
     for (const el of Array.from(this.ui.root.querySelectorAll('.screen'))) (el as HTMLElement).style.display = 'none';
     this.renderer.showcaseActive = false;
-    const s = new GameSession(this.app, this.renderer, this.ui, cfg, this.portrait(cfg.heroId, cfg.skinId));
+    const s = new GameSession(this.app, this.renderer, this.ui, cfg, this.portrait.bind(this));
     s.onEnd = (e) => {
       this.session = null;
       s.dispose();
