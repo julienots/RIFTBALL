@@ -62,18 +62,18 @@ export function guideScreen(c: Controller): Screen {
 
 /** One-time "what's new" popup for this content update. */
 export function showNews(c: Controller) {
-  const key = 'news_v25';
+  const key = 'news_v26';
   if ((c.data as any).seenNews === key || !c.data.tutorialDone) return;
   (c.data as any).seenNews = key;
   c.app.save.save();
   const m = c.ui.modal('NOUVEAUTÉS', h('div.col', { style: 'gap:.5em;max-width:34em' },
-    h('div.small-text', 'RIFTBALL 1.6 · ATOLL SOLAIRE'),
+    h('div.small-text', 'RIFTBALL 1.6.1 · JEU D’ÉQUIPE'),
     ...[
       ['🌊', 'Essaie la nouvelle arène en 3 contre 3 depuis le bouton Atoll solaire du hall.'],
       ['☀️', 'Suis les flèches dorées pour accélérer. Les tremplins orange te rapprochent du centre.'],
       ['🗺️', 'La mini-carte indique les dangers et les raccourcis dans les dix arènes.'],
-      ['✨', 'Les héros prennent leur élan et amortissent leur réception. Fais-les tourner au doigt dans le hall.'],
-      ['⚙️', 'Choisis ta qualité graphique dans Options ou laisse le jeu l’ajuster.'],
+      ['🎯', 'En 3 contre 3, si tu fonces sur le Rift, tes alliés couvrent les côtés. Cherche une passe sur l’aile.'],
+      ['⚡', 'Les bots espacent leurs pouvoirs près du Rift. Profite de l’ouverture après un tir.'],
     ].map(([i, t]) => h('div.row', { style: 'gap:.6em' }, h('span', { style: 'font-size:1.5em' }, i), h('span', t))),
     h('div.row', { style: 'justify-content:center;gap:.6em;margin-top:.4em' },
       h('button.btn.purple', { onclick: () => { m.close(); c.ui.push(guideScreen(c)); } }, '📖 GUIDE'),

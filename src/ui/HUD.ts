@@ -8,6 +8,11 @@ import { getCosmetic } from '../data/cosmetics';
 import { BOSS_ATTACKS, KING_TARGET } from '../gamemodes/ModeRules';
 import { getCharacter, isBoss } from '../data/characters';
 
+// Avoid rebuilding identical text nodes every frame during a fight.
+function setLabel(el: Element, value: string) {
+  if (el.textContent !== value) el.textContent = value;
+}
+
 const RIFT_STATE_FR: Record<string, string> = {
   IDLE: 'EN ATTENTE', ROAM: 'ERRANT', FLEE: 'EN FUITE', CHASE: 'CURIEUX', ATTRACTED: 'ATTIRÉ', CARRIED: 'CAPTURÉ', DROPPED: 'LIBRE',
   FRENZY: 'FRÉNÉSIE', MUTATING: 'MUTATION...', CLONING: 'DIVISION', PORTAL: 'PORTAIL',
@@ -106,7 +111,7 @@ export class HUD {
       this.dmgBoard = h('div.dmg-board.panel');
       this.el.append(this.bossBar, this.dmgBoard);
     }
-    if (me) this.meHpTxt.textContent = String(Math.ceil(me.hp));
+    if (me) setLabel(this.meHpTxt, String(Math.ceil(me.hp)));
     for (let i = 0; i < 24; i++) { const d = h('div.dmg', { style: 'display:none' }); this.dmgPool.push(d); this.el.appendChild(d); }
     setTimeout(() => this.joyBase.classList.remove('hint'), 4000);
   }
@@ -358,14 +363,14 @@ export class HUD {
       this.scoreB.textContent = String(m.score[0]); this.scoreR.textContent = String(m.score[1]);
       this.lastScore = [m.score[0], m.score[1]];
     }
-    this.clock.textContent = m.phase === 'countdown' && m.time < 3.1 ? formatClock(m.clock) : formatClock(m.clock);
+    setLabel(this.clock, formatClock(m.clock));
     this.clock.classList.toggle('low', m.clock <= 15 && m.phase !== 'ended');
     const rift = m.mainRift();
     if (rift) {
       const mu = getMutation(m.mutation);
       const carrier = rift.carrier >= 0 ? m.heroById(rift.carrier) : null;
       const label = carrier ? `RIFT · ${carrier.team === (me?.team ?? 0) ? 'ALLIÉ' : 'ENNEMI'}` : `RIFT · ${RIFT_STATE_FR[rift.state] ?? rift.state}`;
-      (this.riftPill.lastElementChild as HTMLElement).textContent = m.mutation !== 'NORMAL' ? `${label} · ${mu.name}` : label;
+      setLabel((this.riftPill.lastElementChild as HTMLElement), m.mutation !== 'NORMAL' ? `${label} · ${mu.name}` : label);
       this.riftPill.style.setProperty('--rc', m.mutation !== 'NORMAL' ? mu.color : carrier ? (carrier.team === 0 ? '#2f9bff' : '#ff3b4e') : '#b388ff');
     }
     if (this.mutBanner && m.mutation !== 'NORMAL') {
@@ -376,28 +381,28 @@ export class HUD {
     // me
     if (me) {
       this.meHp.style.width = (100 * Math.max(0, me.hp)) / me.maxHp + '%';
-      this.meHpTxt.textContent = String(Math.max(0, Math.ceil(me.hp)));
+      setLabel(this.meHpTxt, String(Math.max(0, Math.ceil(me.hp))));
       this.meUlt.style.width = me.ult + '%';
       const abReady = me.abCd <= 0;
       this.btn.ability.classList.toggle('cool', !abReady);
       this.abCd.style.setProperty('--p', abReady ? '0%' : (100 * me.abCd) / me.def.ability.cooldown + '%');
-      this.abCdN.textContent = abReady ? '' : String(Math.ceil(me.abCd));
+      setLabel(this.abCdN, abReady ? '' : String(Math.ceil(me.abCd)));
       this.ultRing.style.setProperty('--p', me.ult + '%');
       this.btn.ult.classList.toggle('ready', me.ult >= 100);
       const sil = me.silenceUntil > m.time;
       for (const b of [this.btn.ability, this.btn.ult, this.btn.gadget]) b.classList.toggle('silenced', sil);
-      this.gadgetN.textContent = String(me.gadgetCharges);
+      setLabel(this.gadgetN, String(me.gadgetCharges));
       this.btn.gadget.classList.toggle('cool', me.gadgetCharges <= 0 || me.gadgetCd > 0);
       this.rollCd.style.setProperty('--p', me.rollCd > 0 ? (100 * me.rollCd) / (me.carrying ? 5.5 : 4) + '%' : '0%');
       this.btn.roll.classList.toggle('cool', me.rollCd > 0);
       this.btn.attack.classList.toggle('carry', me.carrying);
       // attack reload sweep: you see exactly when the next shot is ready
       this.atkCd.style.setProperty('--p', me.atkCd > 0 && !me.carrying ? (100 * me.atkCd) / me.def.attack.cooldown + '%' : '0%');
-      (this.btn.attack.querySelector('.ic') as HTMLElement).textContent = me.carrying ? '🔮' : '🎯';
-      (this.btn.attack.querySelector('.lbl') as HTMLElement).textContent = me.carrying ? (m.mode.id === 'RIFT_KING' ? 'PASSER' : 'LANCER') : 'ATTAQUE';
+      setLabel((this.btn.attack.querySelector('.ic') as HTMLElement), me.carrying ? '🔮' : '🎯');
+      setLabel((this.btn.attack.querySelector('.lbl') as HTMLElement), me.carrying ? (m.mode.id === 'RIFT_KING' ? 'PASSER' : 'LANCER') : 'ATTAQUE');
       if (!me.alive) {
         this.respawnEl.style.display = '';
-        this.respawnEl.textContent = me.respawnAt === Infinity ? 'K.O.' : `RÉAPPARITION DANS ${Math.max(0, Math.ceil(me.respawnAt - m.time))}`;
+        setLabel(this.respawnEl, me.respawnAt === Infinity ? 'K.O.' : `RÉAPPARITION DANS ${Math.max(0, Math.ceil(me.respawnAt - m.time))}`);
       } else this.respawnEl.style.display = 'none';
     }
     this.hurtT = Math.max(0, this.hurtT - dt);

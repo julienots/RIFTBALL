@@ -256,11 +256,7 @@ export class WorldRenderer {
   /** Light up the surroundings for a moment (explosions, ults, goals). */
   lightFlash(x: number, y: number, color: string, intensity = 8, dur = 0.35, height = 1.2) {
     if (this.quality === 'LOW') return;
-    let f = this.flashLights.find((q) => q.t >= q.dur);
-    if (!f) {
-      if (this.flashLights.length >= 4) f = this.flashLights[0];
-      else { const l = new THREE.PointLight('#ffffff', 0, 6, 1.8); this.scene.add(l); f = { l, t: 1, dur: 1, i0: 0 }; this.flashLights.push(f); }
-    }
+    const f = this.flashLights.find(q => q.t >= q.dur) ?? this.flashLights[0];
     f.l.color.set(color); f.l.position.set(x * WS, height, y * WS); f.l.distance = 3 + intensity * 0.5;
     f.t = 0; f.dur = dur; f.i0 = intensity;
   }
@@ -307,6 +303,13 @@ export class WorldRenderer {
     this.sun = new THREE.DirectionalLight('#fff4dc', 2.6);
     this.sun.position.set(-6, 14, 8);
     this.scene.add(this.hemi, this.sun, this.sun.target, this.matchRoot);
+    // Keep the number of point lights constant. Adding them on the first
+    // explosions forced Three.js to recompile every lit shader in combat.
+    for (let i = 0; i < 4; i++) {
+      const l = new THREE.PointLight('#ffffff', 0, 6, 1.8);
+      this.scene.add(l);
+      this.flashLights.push({ l, t: 1, dur: 1, i0: 0 });
+    }
     this.aim = new THREE.Group();
     this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false }));
     this.aimLine.rotation.x = -Math.PI / 2;
@@ -342,6 +345,7 @@ export class WorldRenderer {
 
   applyQuality(q: Quality) {
     this.quality = q;
+    for (const f of this.flashLights) f.l.visible = q !== 'LOW';
     this.q = QUALITY_PROFILES[q];
     const dpr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr) * this.q.resolutionScale;
     this.renderer.setPixelRatio(dpr);

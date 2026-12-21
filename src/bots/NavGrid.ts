@@ -37,16 +37,22 @@ export class NavGrid {
   rebuildIfNeeded() {
     if (this.builtVersion === this.arena.version) return;
     this.builtVersion = this.arena.version;
+    // Mark only the cells covered by a wall. A broken crate used to trigger a
+    // full wall scan for every cell (over 6,000 cells in the Atoll).
+    this.blocked.fill(0);
+    this.lava.fill(0);
+    for (const w of this.arena.walls) this.mark(this.blocked, w, this.pad);
+    for (const h of this.arena.hazards) if (h.kind === 'lava') this.mark(this.lava, h, 0);
+  }
+
+  private mark(grid: Uint8Array, rect: { x: number; y: number; w: number; h: number }, pad: number) {
     const c = this.cell;
-    for (let r = 0; r < this.rows; r++) {
-      for (let q = 0; q < this.cols; q++) {
-        const x = q * c + c / 2, y = r * c + c / 2;
-        this.blocked[r * this.cols + q] = this.arena.pointBlocked(x, y, this.pad) ? 1 : 0;
-        let lava = 0;
-        for (const h of this.arena.hazards) if (h.kind === 'lava' && x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) lava = 1;
-        this.lava[r * this.cols + q] = lava;
-      }
-    }
+    const left = Math.max(0, Math.ceil((rect.x - pad) / c - 0.5));
+    const right = Math.min(this.cols - 1, Math.floor((rect.x + rect.w + pad) / c - 0.5));
+    if (left > right) return;
+    const top = Math.max(0, Math.ceil((rect.y - pad) / c - 0.5));
+    const bottom = Math.min(this.rows - 1, Math.floor((rect.y + rect.h + pad) / c - 0.5));
+    for (let y = top; y <= bottom; y++) grid.fill(1, y * this.cols + left, y * this.cols + right + 1);
   }
 
   isBlockedAt(x: number, y: number) {
@@ -62,7 +68,13 @@ export class NavGrid {
     let s = this.nearestFree(Math.floor(sx / c), Math.floor(sy / c));
     let t = this.nearestFree(Math.floor(gx / c), Math.floor(gy / c));
     if (s < 0 || t < 0) return [];
-    if (s === t) return [gx, gy];
+    // A formation target can be inside cover. Stop at the nearest reachable
+    // cell instead of steering straight back into the obstacle.
+    if (this.arena.pointBlocked(gx, gy, this.pad)) {
+      gx = (t % cols + 0.5) * c;
+      gy = (Math.floor(t / cols) + 0.5) * c;
+    }
+    if (s === t || this.lineFree(s, t)) return [gx, gy];
     this.curStamp++;
     const st = this.curStamp;
     this.openSize = 0;
@@ -121,6 +133,7 @@ export class NavGrid {
       if (this.blocked[y0 * cols + x0] || this.lava[y0 * cols + x0]) return false;
       if (x0 === x1 && y0 === y1) return true;
       const e2 = 2 * err;
+      if (e2 > -dy && e2 < dx && (this.blocked[y0 * cols + x0 + sx] || this.blocked[(y0 + sy) * cols + x0])) return false;
       if (e2 > -dy) { err -= dy; x0 += sx; }
       if (e2 < dx) { err += dx; y0 += sy; }
     }

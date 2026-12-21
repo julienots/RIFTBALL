@@ -260,12 +260,16 @@ export class GameSession {
     if (this.cfg.online) { if (m.phase !== 'ended') this.updateOnline(dt); }
     else if (!this.paused && m.phase !== 'ended') {
       const me = m.human;
-      if (me) this.input.apply(me.cmd, { attack: me.def.attack.range, ability: Math.max(me.def.ability.range, 300), ult: Math.max(me.def.ultimate.range, 300) });
       const slow = this.hitStop > 0 ? 0.18 : 1;
       this.hitStop = Math.max(0, this.hitStop - dt);
       this.acc += Math.min(dt, 0.1) * slow;
       let steps = 0;
       while (this.acc >= SIM_DT && steps < 6) {
+        // Consume one intent per simulation tick, even on a 90/120 Hz display.
+        if (me) {
+          if (!me.alive || me.dash || me.leap || me.stunUntil > m.time) this.input.deferAction(SIM_DT, me.alive);
+          else this.input.apply(me.cmd, { attack: me.def.attack.range, ability: Math.max(me.def.ability.range, 300), ult: Math.max(me.def.ultimate.range, 300) });
+        }
         m.step(SIM_DT);
         this.acc -= SIM_DT;
         steps++;

@@ -3,7 +3,11 @@
 Jeu mobile compétitif **3v3 en 2.5D** (rendu 3D, gameplay sur plan 2D), parties de 3 minutes.
 Capturez **le Rift** — une créature d'énergie vivante qui fuit, s'approche, mute — et amenez-la dans le portail adverse.
 
-## Version 1.6.0 · Atoll solaire
+## Version 1.6.1 · Jeu d’équipe
+
+En 3 contre 3, un joueur par camp prend l’axe du Rift. Les bots tiennent les ailes, proposent des passes et espacent leurs pouvoirs en mêlée. Les commandes du joueur gardent leurs propres délais. Le mode **Atoll solaire** utilise la simulation locale. En multijoueur, les décisions des bots viennent du serveur et nécessitent sa mise à jour.
+
+## Atoll solaire
 
 Le bouton **Atoll solaire** démarre un entraînement local en 3 contre 3 sans trophées, même avant le tutoriel. Dans les couloirs dorés, les héros gagnent 35 % de vitesse. Les quatre paires de tremplins orange relient les flancs au bassin central. L’arène entre également dans la rotation des matchs. Le serveur doit exécuter cette version pour la proposer en ligne.
 
@@ -102,7 +106,7 @@ Hors ligne, le matchmaking est rempli de bots. Classements, amis, crews et chat 
 
 ## Android
 
-- Package `com.superessence.riftball`, version 1.6.0 (code 17), paysage, plein écran immersif, icône et splash noir (enchaîné avec l'intro animée SuperEssence).
+- Package `com.superessence.riftball`, version 1.6.1 (code 18), paysage, plein écran immersif, icône et splash noir (enchaîné avec l'intro animée SuperEssence).
 - `releases/` contient les anciennes versions Android 1.4 et 1.5. Le build 1.6 doit être généré séparément. ⚠️ Ces builds release ont été signés avec une clé temporaire générée dans l'environnement de build : pour publier sur Google Play, générez **votre propre clé** (`scripts/create-keystore.sh`) et conservez-la précieusement.
 
 ## iPhone (version web installable)

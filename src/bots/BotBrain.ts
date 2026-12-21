@@ -28,14 +28,24 @@ export class BotBrain {
     this.strafe = m.rng.chance(0.5) ? 1 : -1;
   }
 
+  reset() {
+    this.nextThink = this.nextPath = this.stuckT = this.pathIdx = 0;
+    this.path.length = 0;
+    this.target = null;
+    this.h.cmd.mx = this.h.cmd.my = 0;
+    this.h.cmd.aimX = this.h.cmd.aimY = this.h.cmd.aimDist = 0;
+  }
+
   update(dt: number) {
     const m = this.m, h = this.h, c = h.cmd;
     if (m.time >= this.nextThink) {
       this.nextThink = m.time + this.profile.reaction * m.rng.range(0.8, 1.25);
+      const lastRole = this.role;
       this.think();
+      if (lastRole !== this.role) this.nextPath = 0;
     }
     // follow path
-    if (m.time >= this.nextPath || this.pathIdx >= this.path.length) {
+    if (m.time >= this.nextPath) {
       this.nextPath = m.time + this.profile.repath;
       this.path = m.nav.findPath(h.x, h.y, this.goalX, this.goalY, true);
       this.pathIdx = 0;
@@ -62,6 +72,17 @@ export class BotBrain {
         mx += (tx / tl) * k * 0.6; my += (ty / tl) * k * 0.6;
       }
     }
+    // A wing player should not walk through the runner to strafe or find a shot.
+    if (m.teamPlay && !h.pve && (this.role === 'ESCORT' || this.role === 'SUPPORT')) {
+      const ball = m.mainRift();
+      if (ball) {
+        const d = dist(h.x, h.y, ball.x, ball.y);
+        if (d < 300 && d > 0) {
+          const k = (300 - d) / (150 * d);
+          mx += (h.x - ball.x) * k; my += (h.y - ball.y) * k;
+        }
+      }
+    }
     // stuck detection
     if (dist2(h.x, h.y, this.lastX, this.lastY) < 4 && (mx || my)) {
       this.stuckT += dt;
@@ -82,8 +103,13 @@ export class BotBrain {
     const carrier = rift && rift.carrier >= 0 ? m.heroById(rift.carrier) ?? null : null;
     const pveMode = m.mode.id === 'RIFT_BOSS' || m.mode.id === 'SURVIVAL';
 
+    const plan = rift && !rift.clone ? m.teamPlay : null;
+    const lane = plan?.lane(h) ?? 0;
     // ----- role selection
     if (h.carrying) this.role = 'CARRIER';
+    else if (plan && lane === 0) this.role = carrier ? 'INTERCEPT' : 'CHASER';
+    else if (plan && carrier && carrier.team !== h.team) this.role = lane < 0 ? 'SUPPORT' : 'DEFEND';
+    else if (plan) this.role = lane < 0 ? 'ESCORT' : 'SUPPORT';
     else if (carrier && carrier.team === h.team) this.role = h.def.role === 'SUPPORT' ? 'SUPPORT' : 'ESCORT';
     else if (carrier && carrier.team !== h.team) this.role = this.isClosestTeammateTo(carrier.x, carrier.y, 2) || m.rng.chance(1 - P.teamwork) ? 'INTERCEPT' : 'DEFEND';
     else if (rift) this.role = this.isClosestTeammateTo(rift.x, rift.y, 1) || m.rng.chance(1 - P.teamwork) || m.mode.teamSize === 1 ? 'CHASER' : (h.def.role === 'SUPPORT' || h.def.role === 'TANK') && !pveMode ? 'DEFEND' : 'ESCORT';
@@ -91,7 +117,16 @@ export class BotBrain {
     if (pveMode && this.role === 'DEFEND') this.role = 'ESCORT';
 
     // ----- destination
-    switch (this.role) {
+    if (plan && lane && rift && !h.carrying) {
+      const ref = carrier ?? rift;
+      const forward = h.team === 0 ? 1 : -1;
+      const defending = carrier && carrier.team !== h.team;
+      const offset = defending ? (lane < 0 ? -330 : -590)
+        : lane < 0 ? (carrier ? 340 : 75) : -270;
+      const width = defending ? 215 : carrier ? 285 : 385;
+      this.goalX = Math.max(130, Math.min(m.arena.w - 130, ref.x + forward * offset));
+      this.goalY = Math.max(130, Math.min(m.arena.h - 130, ref.y + lane * width));
+    } else switch (this.role) {
       case 'CARRIER': {
         if (m.mode.id === 'RIFT_KING') { this.kingCarrier(); break; }
         this.goalX = egx; this.goalY = egy;
@@ -224,9 +259,18 @@ export class BotBrain {
       }
       return false;
     };
-    if (h.abCd <= 0 && m.rng.chance(P.abilityUse) && tryCast(h.def.ability.aiHint, false)) c.ability = true;
-    else if (h.ult >= 100 && m.rng.chance(P.ultUse) && tryCast(h.def.ultimate.aiHint, true)) c.ult = true;
-    else if (h.def.gadget && h.gadgetCharges > 0 && h.gadgetCd <= 0 && m.rng.chance(P.abilityUse * 0.45) && tryCast(h.def.gadget.aiHint, false)) c.gadget = true;
+    const plan = m.teamPlay;
+    if (h.stunUntil > m.time || h.dash || h.leap) return;
+    if (h.silenceUntil <= m.time && (!plan || !rift || plan.canCast(h, rift, m.time))) {
+      if (h.abCd <= 0 && m.rng.chance(P.abilityUse) && tryCast(h.def.ability.aiHint, false)) c.ability = true;
+      else if (h.ult >= 100 && m.rng.chance(P.ultUse) && tryCast(h.def.ultimate.aiHint, true)) c.ult = true;
+      else if (h.def.gadget && h.gadgetCharges > 0 && h.gadgetCd <= 0 && m.rng.chance(P.abilityUse * 0.45) && tryCast(h.def.gadget.aiHint, false)) c.gadget = true;
+      if (plan && (c.ability || c.ult || c.gadget)) {
+        if (rift) plan.reserve(h, rift, m.time);
+        c.attack = false;
+        return;
+      }
+    }
     // skilled bots roll through incoming projectiles (perfect dodge)
     if (h.rollCd <= 0 && P.dodge >= 0.5 && m.rng.chance(P.dodge * 0.6)) {
       for (const p of m.projectiles) {

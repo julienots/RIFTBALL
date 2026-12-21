@@ -10,6 +10,7 @@ import { aimAssist, applyDamage, autoAimTarget, COMBAT, healHero, nearestEnemy, 
 import { castAbility, updateDash, updateLeap } from '../abilities/AbilitySystem';
 import { checkGoal, checkPickup, createRift, RIFT_TUNING, setRiftState, updateRift } from '../rift/Rift';
 import { MutationSystem } from '../rift/MutationSystem';
+import { TeamPlay } from '../bots/TeamPlay';
 import { BotBrain } from '../bots/BotBrain';
 import { NavGrid } from '../bots/NavGrid';
 import { BOT_PROFILES } from '../data/bots';
@@ -71,6 +72,7 @@ export class Match {
   projectiles: Projectile[] = [];
   zones: Zone[] = [];
   brains = new Map<number, BotBrain>();
+  readonly teamPlay: TeamPlay | null;
   events: MatchEvent[] = [];
   score: [number, number] = [0, 0];
   time = 0;
@@ -92,6 +94,7 @@ export class Match {
   constructor(public opts: MatchOptions) {
     this.rng = new Rng(opts.seed);
     this.mode = getMode(opts.mode);
+    this.teamPlay = this.mode.teamSize === 3 && !['RIFT_BOSS', 'SURVIVAL'].includes(this.mode.id) ? new TeamPlay() : null;
     this.modifiers = opts.modifiers ?? {};
     this.arena = new Arena(getArena(opts.arenaId));
     this.nav = new NavGrid(this.arena);
@@ -297,19 +300,26 @@ export class Match {
   }
 
   resetPositions() {
+    this.teamPlay?.reset();
+    for (const brain of this.brains.values()) brain.reset();
     for (const h of this.heroes) {
       if (h.pve) continue;
       const sp = this.arena.spawns[h.team][h.spawnIndex % 3];
       h.x = sp.x; h.y = sp.y + Math.floor(h.spawnIndex / 3) * 60;
       h.facing = h.team === 0 ? 0 : Math.PI;
-      h.kx = h.ky = 0; h.dash = null; h.leap = null; h.carrying = false;
+      h.vx = h.vy = h.kx = h.ky = 0; h.dash = null; h.leap = null; h.carrying = false;
       h.stunUntil = 0; h.slowUntil = 0;
+      h.history.length = 0;
+      h.cmd.attack = h.cmd.ability = h.cmd.ult = h.cmd.gadget = h.cmd.roll = false;
       if (!h.alive) { h.alive = true; h.hp = h.maxHp; }
     }
     // remove clones, recenter main rift
     this.rifts = this.rifts.filter((r) => !r.clone);
     const r = this.mainRift()!;
     r.alive = true; r.carrier = -1; r.x = this.arena.center.x; r.y = this.arena.center.y; r.vx = r.vy = 0;
+    r.frozenUntil = r.pickupLockUntil = 0;
+    r.pickupLockHero = r.lastThrower = r.portalTeam = -1;
+    r.lastTouchAt = -99;
     r.lastTouchTeam = -1; r.attractUntil = 0; r.charged = false; r.carryTime = 0;
     setRiftState(this, r, 'IDLE');
     for (const p of this.projectiles) p.active = false;
@@ -377,6 +387,7 @@ export class Match {
 
     const canAct = this.phase === 'play' || this.phase === 'overtime';
     // bots think
+    if (canAct && this.brains.size) this.teamPlay?.update(this);
     if (canAct) for (const [id, brain] of this.brains) { const h = this.heroMap.get(id); if (h && h.alive) brain.update(dt); }
 
     for (const h of this.heroes) this.updateHero(h, dt, canAct);

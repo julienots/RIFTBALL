@@ -33,9 +33,10 @@ export class Particles {
       vertexShader: `attribute float size; attribute float alpha; varying vec3 vColor; varying float vAlpha; uniform float scale;
         void main(){ vColor = color; vAlpha = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vColor; varying float vAlpha;
-        void main(){ vec2 c = gl_PointCoord - 0.5; float d = length(c); if (d > 0.5) discard; float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vColor * (0.6 + a * 0.8), a * vAlpha); }`,
+        void main(){ vec2 c = gl_PointCoord - 0.5; float d = length(c); if (d > 0.5) discard; float a = 1.0 - smoothstep(0.0, 0.5, d); gl_FragColor = vec4(vColor * (0.6 + a * 0.8), a * vAlpha); }`,
       vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
+    g.setDrawRange(0, 0);
     this.points = new THREE.Points(g, m);
     this.points.frustumCulled = false;
     this.points.renderOrder = 10;
@@ -64,10 +65,11 @@ export class Particles {
   }
 
   update(dt: number) {
-    let act = 0;
+    let act = 0, first = this.capacity, last = -1;
     for (let i = 0; i < this.capacity; i++) {
       if (this.life[i] <= 0) { if (this.alpha[i] !== 0) { this.alpha[i] = 0; } continue; }
       act++;
+      first = Math.min(first, i); last = i;
       this.life[i] -= dt;
       const k = Math.max(0, this.life[i] / this.maxLife[i]);
       const d = Math.exp(-this.drag[i] * dt);
@@ -79,12 +81,16 @@ export class Particles {
     }
     this.active = act;
     const g = this.points.geometry;
-    (g.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (g.attributes.color as THREE.BufferAttribute).needsUpdate = true;
-    (g.attributes.size as THREE.BufferAttribute).needsUpdate = true;
-    (g.attributes.alpha as THREE.BufferAttribute).needsUpdate = true;
+    g.setDrawRange(act ? first : 0, act ? last - first + 1 : 0);
+    if (!act) { this.cursor = 0; return; }
+    for (const name in g.attributes) {
+      const attribute = g.attributes[name] as THREE.BufferAttribute;
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(first * attribute.itemSize, (last - first + 1) * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
   }
 
   get count() { return this.active; }
-  clear() { this.life.fill(0); this.alpha.fill(0); }
+  clear() { this.cursor = this.active = 0; this.life.fill(0); this.alpha.fill(0); this.points.geometry.setDrawRange(0, 0); }
 }

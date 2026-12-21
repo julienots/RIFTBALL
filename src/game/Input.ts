@@ -12,6 +12,7 @@ export class Input {
   moveX = 0; moveY = 0;
   aiming: AimState | null = null;
   private queued: { slot: AimSlot; dx: number; dy: number; mag: number }[] = [];
+  private buffered = 0;
   private keys = new Set<string>();
   private joyId: number | null = null;
   private joyOrigin = { x: 0, y: 0 };
@@ -128,6 +129,19 @@ export class Input {
     if (d > 6) this.joyKnob.classList.add('moving'); else this.joyKnob.classList.remove('moving');
   }
 
+  /** Keep the latest action briefly through a dodge, landing or short stun.
+   * Do not replay a whole sequence on landing or after respawn. */
+  deferAction(dt: number, alive: boolean) {
+    if (!alive) this.queued.length = 0;
+    if (!this.queued.length) { this.buffered = 0; return; }
+    if (this.queued.length > 1) {
+      this.queued.splice(0, this.queued.length - 1);
+      this.buffered = 0;
+    }
+    this.buffered += dt;
+    if (this.buffered > 0.15) { this.queued.length = 0; this.buffered = 0; }
+  }
+
   /** Writes this frame's intent to the command. `ranges` converts drag magnitude to world distance. */
   apply(cmd: HeroCommand, ranges: Partial<Record<AimSlot, number>>) {
     let mx = this.moveX, my = this.moveY;
@@ -136,6 +150,7 @@ export class Input {
       my = (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('KeyW') || this.keys.has('KeyZ') || this.keys.has('ArrowUp') ? 1 : 0);
     }
     cmd.mx = this.enabled ? mx : 0; cmd.my = this.enabled ? my : 0;
+    this.buffered = 0;
     const q = this.queued.shift();
     if (q && this.enabled) {
       cmd.aimX = q.dx; cmd.aimY = q.dy;
@@ -149,6 +164,7 @@ export class Input {
   }
 
   reset() {
+    this.buffered = 0;
     this.keys.clear();
     this.queued.length = 0;
     this.aiming = null;
