@@ -8,7 +8,7 @@ import { emptyStats } from '../../src/game/entities';
 const LONG = !!process.env.RIFT_LONG;
 
 describe('Long runs (leaks, invariants, duplication)', () => {
-  it('repeated matches across every mode/arena keep invariants', () => {
+  it('repeated matches across every mode/arena keep invariants', async () => {
     const modes = MODES.filter((m) => m.id !== 'TUTORIAL');
     const rounds = LONG ? 6 : 1;
     let matches = 0;
@@ -42,6 +42,8 @@ describe('Long runs (leaks, invariants, duplication)', () => {
       expect(maxHeroes).toBeLessThan(40);
       expect(maxRifts).toBeLessThanOrEqual(8); // main + clones + decoys
       matches++;
+      // Let the test worker acknowledge progress between CPU-bound matches.
+      await new Promise<void>(resolve => setImmediate(resolve));
     }
     expect(matches).toBe(modes.length * ARENAS.length * rounds);
   }, 600000);

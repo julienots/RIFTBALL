@@ -4,7 +4,7 @@ import { createMatch } from '../../src/gamemodes/MatchFactory';
 
 // Reproducible pressure test. The human heads straight for the Rift and never casts.
 // On v1.6.0 these openings had 16,834 crowded frames out of 90,560 and 876 bursts.
-it('keeps 3v3 kickoffs playable across ten maps and four difficulties', () => {
+it('keeps 3v3 kickoffs playable across ten maps and four difficulties', async () => {
   let frames = 0, crowded = 0, bursts = 0, casts = 0, captures = 0;
   for (const botLevel of ['EASY', 'NORMAL', 'HARD', 'EXPERT'] as const) {
     for (const arena of ARENAS) for (let i = 0; i < 4; i++) {
@@ -32,6 +32,7 @@ it('keeps 3v3 kickoffs playable across ten maps and four difficulties', () => {
         }
         m.events.length = 0;
       }
+      await new Promise<void>(resolve => setImmediate(resolve));
     }
   }
   // Leave headroom for balance changes, but also catch bots that simply stop playing.
